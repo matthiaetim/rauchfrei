@@ -162,7 +162,7 @@ const CONFIG = {
   podPreis: 10,                          // Euro pro Pod-Kauf
   podStunden: 48,                        // ein Kauf alle x Stunden
   kaugummiSeit: '2026-11-05',            // nur für den Text
-  nikotinfreiSeit: null                  // z. B. '2026-12-01T08:00:00+01:00', sobald das letzte Kaugummi gekaut ist
+  nikotinfreiSeit: '2026-11-14T16:00:00+01:00'   // letztes Nikotinkaugummi; null, solange noch Nikotin im Spiel ist
 };
 
 const S = 1e3, MIN = 60 * S, HR = 60 * MIN, DAY = 24 * HR, TAU = Math.PI * 2;
@@ -176,7 +176,7 @@ const BODY = [
   { off: 2 * DAY,   tag: '2T',  when: '2 Tage',     title: 'Geschmack und Geruch', text: 'Die Nervenenden in Nase und Mund erholen sich. Essen schmeckt intensiver, Gerüche werden klarer.' },
   { off: 3 * DAY,   tag: '3T',  when: '3 Tage',     title: 'Bronchien',            text: 'Die Bronchien entspannen sich. Das Atmen fällt leichter, die Energie kommt zurück.' },
   { off: 7 * DAY,   tag: '1W',  when: '1 Woche',    title: 'Mund und Rachen',      text: 'Die Schleimhäute sind nicht mehr ausgetrocknet und gereizt. Weniger Kratzen im Hals, weniger Räuspern.' },
-  { off: 14 * DAY,  tag: '2W',  when: '2 Wochen',   title: 'Zahnfleisch',          text: 'Das Zahnfleisch beruhigt sich, Entzündungen gehen zurück. Die volle Durchblutung kommt, sobald auch das Nikotin weg ist.' },
+  { off: 14 * DAY,  tag: '2W',  when: '2 Wochen',   title: 'Zahnfleisch',          text: NIC ? 'Das Zahnfleisch beruhigt sich, Entzündungen gehen zurück. Ohne Nikotin wird es wieder voll durchblutet.' : 'Das Zahnfleisch beruhigt sich, Entzündungen gehen zurück. Die volle Durchblutung kommt, sobald auch das Nikotin weg ist.' },
   { off: months(1), tag: '1M',  when: '1 Monat',    title: 'Selbstreinigung',      text: 'Die Flimmerhärchen in den Bronchien arbeiten wieder. Deine Lunge transportiert Schleim und Partikel selbst ab.' },
   { off: months(3), tag: '3M',  when: '3 Monate',   title: 'Lungenfunktion',       text: 'Lungenfunktion und Kreislauf sind messbar besser. Mehr Luft beim Sport und auf der Treppe.' },
   { off: months(6), tag: '6M',  when: '6 Monate',   title: 'Atemwege',             text: 'Husten und Kurzatmigkeit sind deutlich seltener geworden. Infekte auch.' },
@@ -496,25 +496,26 @@ function renderAll(now) {
     setText($('nSum'), 'wartet');
     setText($('nLead'), `Seit dem ${gum} kaust du Nikotinkaugummi, 2 mg, zwei bis drei am Tag. Das Nikotin kommt damit langsam und niedrig dosiert an, ohne den schnellen Kick, der die Sucht füttert. Die Ziele oben laufen trotzdem. Diese hier starten, sobald das letzte Kaugummi gekaut ist.`);
   } else {
-    setText($('nSum'), `${stateOf(NICO, now - NIC).done} von ${NICO.length}`);
-    setText($('nLead'), `Nikotinfrei seit ${dateStr(NIC)}. Jetzt läuft auch diese Uhr.`);
+    setText($('nLead'), `Nikotinfrei seit ${dateStr(NIC)}. Davor hast du ab dem ${gum} mit Nikotinkaugummi überbrückt, 2 mg, zwei bis drei am Tag. Jetzt läuft auch diese Uhr.`);
   }
 }
 
 /* ================= Takt ================= */
-let lastSec = -1, lastDone = -1, lastMoney = '';
+let lastSec = -1, lastDone = -1, lastNico = -1, lastMoney = '';
 function tick(now, el) {
   const d = Math.floor(el / DAY);
   setText($('cd'), String(d)); setText($('cu'), d === 1 ? 'Tag' : 'Tage');
   setText($('hh'), pad(Math.floor(el % DAY / HR))); setText($('mm'), pad(Math.floor(el % HR / MIN))); setText($('ss'), pad(Math.floor(el % MIN / S)));
   body = stateOf(BODY, el);
-  if (body.done !== lastDone) {
+  const nd = NIC == null ? 0 : stateOf(NICO, now - NIC).done;
+  if (body.done !== lastDone || nd !== lastNico) {
     if (lastDone >= 0 && body.done > lastDone) {
       capOverride = { text: `Ziel erreicht: ${BODY[body.done - 1].title}`, until: now + 12 * S };
       hero.classList.remove('hit'); void hero.offsetWidth; hero.classList.add('hit');
     }
-    lastDone = body.done; renderAll(now);
+    lastDone = body.done; lastNico = nd; renderAll(now);
   }
+  if (NIC != null) setText($('nSum'), `${dur(now - NIC)} · ${nd} von ${NICO.length}`);
   liveList($('bList'), BODY, START, now); liveList($('nList'), NICO, NIC, now);
   if (cur === 4) setOdo(true);
   setText($('fP'), nf2.format(Math.floor(el / (CONFIG.podStunden * HR) * 100) / 100));
@@ -554,6 +555,7 @@ if ('IntersectionObserver' in window) new IntersectionObserver(es => { heroVisib
 
 mark(cur); setOdo(false); resize();
 enter = performance.now();
+{ const now = Date.now(), el = Math.max(0, now - START); lastSec = Math.floor(el / S); tick(now, el); money(el); }
 requestAnimationFrame(tp => { frame(tp); requestAnimationFrame(() => counter.classList.add('anim')); });
 })();
 </script>
