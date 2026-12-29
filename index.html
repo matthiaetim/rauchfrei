@@ -97,6 +97,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .bar{height:2px;background:var(--hair);border-radius:2px;margin-top:12px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc2),var(--acc))}
 .lead{font-size:15px;line-height:1.55;color:var(--dim);margin-bottom:30px}
+.since span{display:block}
+.since .best{margin-top:7px}
+.since .best b{font-weight:inherit;color:var(--dim)}
+.money.sm{font-size:clamp(46px,14vw,68px)}
+.lead.rl{margin:18px 0 20px}
+.rmeta{font-size:12px;color:var(--ink);margin-top:9px;font-variant-numeric:tabular-nums}
+.facts dd{white-space:nowrap}
 .foot{margin-top:72px;padding-top:22px;border-top:1px solid var(--hair);font-size:12px;line-height:1.6;color:var(--faint)}
 @media (prefers-reduced-motion:reduce){.peek svg,.ms li.next .dot{animation:none}}
 </style>
@@ -105,7 +112,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 
 <section class="hero" id="hero">
   <canvas id="c" aria-hidden="true"></canvas>
-  <div class="since" id="since"></div>
+  <div class="since"><span id="since"></span><span class="best" id="best"></span></div>
 
   <div class="counter" id="counter" role="timer" aria-label="Rauchfreie Zeit">
     <div class="days" id="cd">0</div>
@@ -138,6 +145,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
     </dl>
   </section>
 
+  <section class="blk" id="rec" hidden>
+    <div class="eyebrow"><span>Bestmarke</span><span id="rSum"></span></div>
+    <div class="money sm"><span id="rD"></span><span class="eur" id="rU">Tage</span></div>
+    <p class="lead rl" id="rLead"></p>
+    <div class="bar"><i id="rBar"></i></div>
+    <div class="rmeta" id="rMeta"></div>
+    <dl class="facts">
+      <div><dt>Dieser Anlauf</dt><dd id="rNow"></dd></div>
+      <div><dt>Insgesamt</dt><dd id="rAll"></dd></div>
+      <div><dt>Gespart gesamt</dt><dd id="rEur"></dd></div>
+    </dl>
+  </section>
+
   <section class="blk">
     <div class="eyebrow"><span>Dein Körper</span><span id="bSum"></span></div>
     <ol class="ms" id="bList"></ol>
@@ -158,17 +178,24 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 
 /* ================= Einstellungen ================= */
 const CONFIG = {
-  start: '2026-11-04T21:00:00+01:00',   // letzter Zug
+  start: '2026-12-28T21:00:00+01:00',   // letzter Zug
   podPreis: 10,                          // Euro pro Pod-Kauf
   podStunden: 48,                        // ein Kauf alle x Stunden
-  kaugummiSeit: '2026-11-05',            // nur für den Text
-  nikotinfreiSeit: '2026-11-14T16:00:00+01:00'   // letztes Nikotinkaugummi; null, solange noch Nikotin im Spiel ist
+  kaugummiSeit: null,                    // 'JJJJ-MM-TT', falls mit Nikotinkaugummi überbrückt wird (nur für den Text)
+  nikotinfreiSeit: '2026-12-28T21:00:00+01:00',  // letztes Nikotin; null, solange noch Nikotin im Spiel ist
+  // Frühere Anläufe. Der längste ist die Bestmarke. Bei einem Neustart den beendeten Anlauf hier anhängen.
+  anlaeufe: [
+    { start: '2026-11-04T21:00:00+01:00', tage: 33 }
+  ]
 };
 
 const S = 1e3, MIN = 60 * S, HR = 60 * MIN, DAY = 24 * HR, TAU = Math.PI * 2;
 const START = Date.parse(CONFIG.start);
 const NIC = CONFIG.nikotinfreiSeit ? Date.parse(CONFIG.nikotinfreiSeit) : null;
 const EUR_MS = CONFIG.podPreis / (CONFIG.podStunden * HR);
+const PRIOR = (CONFIG.anlaeufe || []).map(a => ({ start: Date.parse(a.start), tage: a.tage, ms: a.tage * DAY }));
+const PRIOR_MS = PRIOR.reduce((s, a) => s + a.ms, 0);
+const BEST = PRIOR.reduce((m, a) => !m || a.ms > m.ms ? a : m, null);
 const months = n => { const d = new Date(START); d.setMonth(d.getMonth() + n); return d.getTime() - START; };
 
 const BODY = [
@@ -379,6 +406,15 @@ function drawWeg(t, el, e) {
     else { ctx.textAlign = 'right'; ctx.fillText(m.tag, p[0] - 7, p[1] - 9); }
   });
 
+  // Bestmarke: Lot von der Kurve zur Grundlinie, so weit ging es beim längsten Anlauf.
+  if (BEST) {
+    const pb = g.pt(uOf(BEST.ms)), col = el >= BEST.ms ? MINT : SKY;
+    ctx.setLineDash([2, 4]); ctx.lineWidth = 1; ctx.strokeStyle = rgba(col, .6);
+    ctx.beginPath(); ctx.moveTo(pb[0], pb[1] + 24); ctx.lineTo(pb[0], g.yB + 3); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = rgba(col, .95); ctx.textAlign = 'center';
+    ctx.fillText(`Bestmarke ${BEST.tage} T`, pb[0], g.yB + 14);
+  }
+
   const ph = (t % 2.4) / 2.4;
   ctx.lineWidth = 1; ctx.strokeStyle = rgba(MINT, .55 * (1 - ph)); ctx.beginPath(); ctx.arc(pn[0], pn[1], 5 + 16 * ph, 0, TAU); ctx.stroke();
   headDot(pn[0], pn[1], 4, MINT);
@@ -491,17 +527,52 @@ function renderAll(now) {
   renderList($('bList'), BODY, START, now);
   renderList($('nList'), NICO, NIC, now);
   setText($('bSum'), `${body.done} von ${BODY.length}`);
-  const gum = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' }).format(new Date(CONFIG.kaugummiSeit + 'T12:00:00'));
+  const gum = CONFIG.kaugummiSeit ? new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' }).format(new Date(CONFIG.kaugummiSeit + 'T12:00:00')) : null;
   if (NIC == null) {
     setText($('nSum'), 'wartet');
-    setText($('nLead'), `Seit dem ${gum} kaust du Nikotinkaugummi, 2 mg, zwei bis drei am Tag. Das Nikotin kommt damit langsam und niedrig dosiert an, ohne den schnellen Kick, der die Sucht füttert. Die Ziele oben laufen trotzdem. Diese hier starten, sobald das letzte Kaugummi gekaut ist.`);
+    setText($('nLead'), gum
+      ? `Seit dem ${gum} kaust du Nikotinkaugummi, 2 mg, zwei bis drei am Tag. Das Nikotin kommt damit langsam und niedrig dosiert an, ohne den schnellen Kick, der die Sucht füttert. Die Ziele oben laufen trotzdem. Diese hier starten, sobald das letzte Kaugummi gekaut ist.`
+      : 'Die Ziele oben laufen schon. Diese hier starten, sobald kein Nikotin mehr im Spiel ist.');
   } else {
-    setText($('nLead'), `Nikotinfrei seit ${dateStr(NIC)}. Davor hast du ab dem ${gum} mit Nikotinkaugummi überbrückt, 2 mg, zwei bis drei am Tag. Jetzt läuft auch diese Uhr.`);
+    setText($('nLead'), gum
+      ? `Nikotinfrei seit ${dateStr(NIC)}. Davor hast du ab dem ${gum} mit Nikotinkaugummi überbrückt, 2 mg, zwei bis drei am Tag. Jetzt läuft auch diese Uhr.`
+      : `Nikotinfrei seit ${dateStr(NIC)}. Ohne Kaugummi als Brücke läuft diese Uhr ab dem letzten Zug mit.`);
   }
 }
 
+/* ================= Bestmarke ================= */
+const longDate = t => {
+  const d = new Date(t), o = { day: 'numeric', month: 'long' };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return new Intl.DateTimeFormat('de-DE', o).format(d);
+};
+const tage = n => `${nf0.format(n)} ${n === 1 ? 'Tag' : 'Tage'}`;
+function renderRec(beat) {
+  $('rec').hidden = false;
+  setText($('rSum'), beat ? 'neue Bestmarke' : `Anlauf ${PRIOR.length + 1}`);
+  setText($('rU'), BEST.tage === 1 && !beat ? 'Tag' : 'Tage');
+  $('best').innerHTML = beat ? `Neue Bestmarke · vorher <b>${tage(BEST.tage)}</b>` : `Bestmarke <b>${tage(BEST.tage)}</b>`;
+  setText($('rLead'), beat
+    ? `Du bist weiter als je zuvor. Die alte Marke von ${nf0.format(BEST.tage)} ${BEST.tage === 1 ? 'Tag' : 'Tagen'} aus dem Anlauf ab dem ${longDate(BEST.start)} hast du am ${dateStr(START + BEST.ms)} hinter dir gelassen.`
+    : `So lange hat dein bisher längster Anlauf gehalten, gestartet am ${longDate(BEST.start)}. Die Tage bleiben stehen. Sie sind die Marke, die es jetzt zu schlagen gilt.`);
+}
+function liveRec(el, beat) {
+  const d = Math.floor(el / DAY);
+  setText($('rD'), nf0.format(beat ? d : BEST.tage));
+  if (beat) setText($('rU'), d === 1 ? 'Tag' : 'Tage');
+  $('rBar').style.width = (clamp(el / BEST.ms, 0, 1) * 100).toFixed(2) + '%';
+  setText($('rMeta'), beat ? `${dur(el - BEST.ms)} über der alten Marke` : `noch ${dur(BEST.ms - el)} · ${dateStr(START + BEST.ms)}`);
+  setText($('rNow'), tage(d));
+  setText($('rAll'), tage(Math.floor((PRIOR_MS + el) / DAY)));
+  setText($('rEur'), nf0.format(Math.floor((PRIOR_MS + el) * EUR_MS)) + ' €');
+}
+function flash(text, now) {
+  capOverride = { text, until: now + 12 * S };
+  hero.classList.remove('hit'); void hero.offsetWidth; hero.classList.add('hit');
+}
+
 /* ================= Takt ================= */
-let lastSec = -1, lastDone = -1, lastNico = -1, lastMoney = '';
+let lastSec = -1, lastDone = -1, lastNico = -1, lastMoney = '', lastBeat = null;
 function tick(now, el) {
   const d = Math.floor(el / DAY);
   setText($('cd'), String(d)); setText($('cu'), d === 1 ? 'Tag' : 'Tage');
@@ -509,11 +580,16 @@ function tick(now, el) {
   body = stateOf(BODY, el);
   const nd = NIC == null ? 0 : stateOf(NICO, now - NIC).done;
   if (body.done !== lastDone || nd !== lastNico) {
-    if (lastDone >= 0 && body.done > lastDone) {
-      capOverride = { text: `Ziel erreicht: ${BODY[body.done - 1].title}`, until: now + 12 * S };
-      hero.classList.remove('hit'); void hero.offsetWidth; hero.classList.add('hit');
-    }
+    if (lastDone >= 0 && body.done > lastDone) flash(`Ziel erreicht: ${BODY[body.done - 1].title}`, now);
     lastDone = body.done; lastNico = nd; renderAll(now);
+  }
+  if (BEST) {
+    const beat = el >= BEST.ms;
+    if (beat !== lastBeat) {
+      if (lastBeat === false && beat) flash(`Bestmarke übertroffen: ${tage(BEST.tage)}`, now);
+      lastBeat = beat; renderRec(beat);
+    }
+    liveRec(el, beat);
   }
   if (NIC != null) setText($('nSum'), `${dur(now - NIC)} · ${nd} von ${NICO.length}`);
   liveList($('bList'), BODY, START, now); liveList($('nList'), NICO, NIC, now);
